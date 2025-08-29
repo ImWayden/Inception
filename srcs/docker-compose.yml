@@ -1,0 +1,86 @@
+version: '3.8'
+
+services:
+  #mariadb
+  mariadb:
+    build: #indicates that we have to build the image from a dockerfile
+      context: ./requirements/mariadb #where to find everything needed to create the img 
+      dockerfile: Dockerfile #name of the dockerfile which will orcherstrate the creaion of the image in itself (i asume it's that need to recheck)
+    container_name: mariadb #fix the name of the container really usefull when we need to make multiple services communicate
+    networks:
+      - inception #the network is composed of the multiples services whom needs to communicates 
+    volumes:
+      - mariadb_data:/var/lib/mysql #folder isnide the container where the services stores it's data (need to find when the data is stored on the lcoal persistent data folder )
+    env_file:
+     - .env #defines/load a .env for the container all defined variables will be set inside the container
+    restart: unless-stopped # makes it so the container will try to restart if it crashes unless i decide to stop them manually
+  
+  wordpress:
+    build:
+      context: ./requirements/wordpress
+      dockerfile: Dockerfile
+    container_name: wordpress
+    depends_on: #here we can put any service defined in the same docker compose even if they are on different networks 
+     - mariadb
+    networks:
+     - inception #same network as mariadb cause they need to communicate for ading users for exemple
+    volumes:
+     - wordpress_data:/var/www/html
+    env_file:
+     - .env
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: ./requirements/nginx
+      dockerfile: Dockerfile
+    container_name: nginx
+    depends_on:
+      - wordpress
+    networks:
+      - inception #still the same yk why
+    volumes:
+      - wordpress_data:/var/www/html:ro
+    ports: #this is only for services which you want to acces from outside the containers through localhost:port 
+     - "443:443"
+    env_file:
+     - .env
+    restart: unless-stopped
+
+volumes:
+  mariadb_data:
+    driver: local #indique que la data sera enregistrer localement
+    driver_opts: 
+      type: none
+      o: bind # bind the container's folder (for mariadb it's /var/lib/mysql) to the real local location 
+      device: /home/${USER}/data/mariadb #the real local location
+  wordpress_data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /home/${USER}/data/wordpress
+
+networks: #define the different networks those letting the different service communicate with each others
+  inception:
+    driver: bridge 
+
+
+
+
+
+
+#questions :
+#est ce que l'ordre dans le fichier .yml des differents container est important ?
+#comment je sais ou definir les volumes 
+#comment est ce que je fait pour garder une partie de data persistente si le volumes est dans le container directmenent, 
+#  ne suis je pas censer link mon container a DATA_PATH ou un truc dans le genre
+#commennt est ce que je choisit le reseau et le creer? 
+#est ce que le reseau est bien le reseaux inter service et est ce qu'il est mit en place par docke_compose directement
+#est ce que le .env vas etre importer dans le container ou bienn est ce que ca va etre ajouter a mon .env golbale
+#pour les healthcheck comment je suis trouver ce que je suis censer faire pour tester et comment est ce que docker compose sait que la reponse attendu est la bonne
+#
+#dans depends_on est ce qu'un container peut dependre d'autre chose qu'un autre containe, 
+#est ce qu'il peut dependre d'un container/service ou autre chose si il dependre sur autre chose qui n'est pas dans le meme network ?
+#a quoi correspond exactement ports et cest ce que c'est suffisant de les definir dans le yml
+#pourquoi est ce que nginx ne fait pas de healthcheck ?
